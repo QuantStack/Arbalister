@@ -50,7 +50,12 @@ class BaseRouteHandler(jupyter_server.base.handlers.APIHandler):
     def data_file(self, path: str) -> pathlib.Path:
         """Return the file that is requested by the URL path."""
         root_dir = pathlib.Path(os.path.expanduser(self.settings["server_root_dir"])).resolve()
-        return root_dir / path
+        # An absolute path or one with ".." would leave the root. A symlink inside the root may
+        # point outside of it, as Jupyter's own contents manager allows.
+        file = pathlib.Path(os.path.normpath(root_dir / path))
+        if not file.is_relative_to(root_dir):
+            raise tornado.web.HTTPError(404, f"File not found: {path}")
+        return file
 
     def dataframe(self, path: str) -> dn.DataFrame:
         """Return the DataFusion lazy DataFrame.
