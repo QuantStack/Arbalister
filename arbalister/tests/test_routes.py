@@ -1,6 +1,7 @@
 import base64
 import dataclasses
 import json
+import os
 import pathlib
 import random
 import string
@@ -312,3 +313,24 @@ async def test_file_info_route_sqlite(
             assert "dummy_table_1" in info["table_names"]
             assert "dummy_table_2" in info["table_names"]
             assert default_options["table_name"] == info["table_names"][0]
+
+
+@pytest.mark.parametrize("route", ["arrow/stream", "arrow/stats", "file/info", "file/supported"])
+@pytest.mark.parametrize("absolute", [True, False])
+async def test_path_outside_root_is_not_found(
+    jp_fetch: Callable[..., Awaitable[tornado.httpclient.HTTPResponse]],
+    jp_root_dir: pathlib.Path,
+    tmp_path: pathlib.Path,
+    route: str,
+    absolute: bool,
+) -> None:
+    """A file outside of the server root is not served, whichever way it is written."""
+    outside = tmp_path / "outside.csv"
+    outside.write_text("secret\n1\n")
+    assert not outside.is_relative_to(jp_root_dir)
+    path = str(outside) if absolute else os.path.relpath(outside, jp_root_dir)
+
+    with pytest.raises(tornado.httpclient.HTTPClientError) as error:
+        await jp_fetch("arbalister", f"{route}/{path}")
+
+    assert error.value.code == 404
