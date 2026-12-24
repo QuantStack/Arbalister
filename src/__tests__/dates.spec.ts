@@ -3,9 +3,12 @@ import "jest-canvas-mock";
 import {
   DateDay,
   DateMillisecond,
+  Dictionary,
+  Int32,
   Table,
   TimestampMicrosecond,
   TimestampMillisecond,
+  TimestampNanosecond,
   TimestampSecond,
   vectorFromArray,
 } from "apache-arrow";
@@ -24,6 +27,11 @@ const TABLE = new Table({
   second: vectorFromArray([NOON, 0, null], new TimestampSecond()),
   milli: vectorFromArray([NOON + 7, -1, null], new TimestampMillisecond()),
   micro: vectorFromArray([NOON + 7.25, NOON, null], new TimestampMicrosecond()),
+  nano: vectorFromArray([-0.000001, 0.999999, null], new TimestampNanosecond()),
+  dictionary: vectorFromArray(
+    [new Date(NOON), null, null],
+    new Dictionary(new DateDay(), new Int32()),
+  ),
   zoned: vectorFromArray([NOON, null, null], new TimestampSecond("Europe/Paris")),
   count: vectorFromArray([1, 2, null]),
 });
@@ -57,6 +65,8 @@ describe("ArrowModel dates", () => {
     ["second", ["2024-01-31T12:30:05.000", "1970-01-01T00:00:00.000", "null"]],
     ["milli", ["2024-01-31T12:30:05.007", "1969-12-31T23:59:59.999", "null"]],
     ["micro", ["2024-01-31T12:30:05.007250", "2024-01-31T12:30:05.000", "null"]],
+    ["nano", ["1970-01-01T00:00:00.000", "1970-01-01T00:00:00.001", "null"]],
+    ["dictionary", ["2024-01-31", "null", "null"]],
     ["zoned", ["2024-01-31T12:30:05.000Z", "null", "null"]],
     ["count", ["1", "2", "null"]],
   ])("shows column %s in ISO form", (name, expected) => {

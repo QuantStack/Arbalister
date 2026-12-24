@@ -27,17 +27,25 @@ export namespace ArrowModel {
  * Text of a cell.
  *
  * Arrow gives dates and timestamps as a number of milliseconds since 1970, so these are written
- * in ISO form. A timestamp with a time zone is stored in UTC, and is shown so with a trailing "Z".
+ * in ISO form, to the nearest microsecond. That number is a double, so the last digit can be off
+ * after the year 2255. A timestamp with a time zone is stored in UTC, and is shown so with a
+ * trailing "Z".
  */
-function formatValue(value: unknown, type: Arrow.DataType): string | undefined {
+function formatValue(value: unknown, columnType: Arrow.DataType): string | undefined {
+  const type = DataType.isDictionary(columnType) ? columnType.dictionary : columnType;
   if (typeof value === "number" && (DataType.isDate(type) || DataType.isTimestamp(type))) {
-    const date = new Date(Math.floor(value));
+    let millis = Math.floor(value);
+    let micros = Math.round((value - millis) * 1000);
+    if (micros === 1000) {
+      millis += 1;
+      micros = 0;
+    }
+    const date = new Date(millis);
     if (!Number.isNaN(date.getTime())) {
       const [day, time] = date.toISOString().split("T");
       if (DataType.isDate(type)) {
         return day;
       }
-      const micros = Math.floor((value - Math.floor(value)) * 1000 + 0.5);
       const fraction = micros > 0 ? micros.toString().padStart(3, "0") : "";
       return `${day}T${time.slice(0, -1)}${fraction}${type.timezone ? "Z" : ""}`;
     }
