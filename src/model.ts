@@ -1,5 +1,6 @@
 import { DataModel } from "@lumino/datagrid";
 
+import { DataType } from "apache-arrow";
 import type * as Arrow from "apache-arrow";
 
 import { PairMap } from "./collection";
@@ -20,6 +21,36 @@ export namespace ArrowModel {
     nullRepr?: string;
     prefetchFactors?: PrefetchFactors;
   }
+}
+
+/**
+ * Text of a cell.
+ *
+ * Arrow gives dates and timestamps as a number of milliseconds since 1970, so these are written
+ * in ISO form, to the nearest microsecond. That number is a double, so the last digit can be off
+ * after the year 2255. A timestamp with a time zone is stored in UTC, and is shown so with a
+ * trailing "Z".
+ */
+function formatValue(value: unknown, columnType: Arrow.DataType): string | undefined {
+  const type = DataType.isDictionary(columnType) ? columnType.dictionary : columnType;
+  if (typeof value === "number" && (DataType.isDate(type) || DataType.isTimestamp(type))) {
+    let millis = Math.floor(value);
+    let micros = Math.round((value - millis) * 1000);
+    if (micros === 1000) {
+      millis += 1;
+      micros = 0;
+    }
+    const date = new Date(millis);
+    if (!Number.isNaN(date.getTime())) {
+      const [day, time] = date.toISOString().split("T");
+      if (DataType.isDate(type)) {
+        return day;
+      }
+      const fraction = micros > 0 ? micros.toString().padStart(3, "0") : "";
+      return `${day}T${time.slice(0, -1)}${fraction}${type.timezone ? "Z" : ""}`;
+    }
+  }
+  return value?.toString();
 }
 
 export class ArrowModel extends DataModel {
@@ -153,8 +184,9 @@ export class ArrowModel extends DataModel {
       // We have data
       const rowIdxInChunk = row - chunk.startRow;
       const colIdxInChunk = col - chunk.startCol;
-      const val = chunk.data.getChildAt(colIdxInChunk)?.get(rowIdxInChunk);
-      const out = val?.toString() || this._loadingParams.nullRepr;
+      const vector = chunk.data.getChildAt(colIdxInChunk);
+      const val = vector?.get(rowIdxInChunk);
+      const out = (vector && formatValue(val, vector.type)) || this._loadingParams.nullRepr;
 
       // Prefetch next chunks only once we have the current data to prioritize current view
       this.prefetchAsNeededForChunk(chunkIdx);
